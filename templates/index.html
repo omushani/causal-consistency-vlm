@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Causal Consistency in Vision-Language Models through Sequential Counterfactual Interventions</title><link rel="stylesheet" href="/static/style.css"></head>
+<body><header><nav><b class="brand"><svg width="33" height="33" viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#5145cb"/><path d="M6 12 16 6l10 6-10 6z" fill="#fff"/><path d="m6 16 10 6 10-6M6 20l10 6 10-6" stroke="#c4c2ff" stroke-width="2"/></svg> VLM Lab</b><span>Sequential experiments</span><button onclick="document.querySelector('#guide').showModal()">Metric guide</button><button class="primary" onclick="document.querySelector('#upload').showModal()">＋ New sequence</button></nav></header>
+<main>
+<div class="row title"><div><h1>Causal Consistency in Vision-Language Models through Sequential Counterfactual Interventions</h1><p class="lede">Follow one scene through three edits. Which answers should change, and which should stay the same?</p></div>
+<div class="controls"><label>Sequence<select onchange="location='/?run='+encodeURIComponent(this.value)">{% for n in folders %}<option {{ 'selected' if n==name }}>{{n}}</option>{% endfor %}</select></label>
+<label>Evaluator<select id="model" onchange="paint()">
+{% for k,v in results.items() %}<option value="{{k}}" {{'selected' if request.args.get('model')==k}}>{{ {'trees':'Extra Trees · offline','frozen':'Frozen · control'}.get(k,k) }}</option>{% else %}<option value="">Reference only</option>{% endfor %}</select></label></div></div>
+<div class="row info"><span><strong>{{seq.source|capitalize}}</strong> &nbsp;·&nbsp; {{seq.size|join(' × ')}} px &nbsp;·&nbsp; {{seq.method}} fill</span><span>{{'Synthetic demonstration with two baselines. No pretrained VLM results.' if seq.source=='synthetic' else 'Review automatic labels and masks before reporting results.'}}</span></div>
+<div id="metrics"></div>
+<section class="workspace">
+<article><div class="row"><h2 id="step"></h2><select id="view" onchange="paint()" aria-label="Image layer"><option value="">Image</option><option value="compare" id="prevOption">Before / after</option><option value="-mask">Edit mask</option><option value="-diff">Difference</option></select></div>
+<div class="stage"><img id="hero" alt="Selected intervention"><img id="before" alt="Previous frame" hidden><span id="divider" hidden></span><input type="range" id="wipe" min="0" max="100" value="50" aria-label="Reveal previous frame" hidden oninput="splitFrame()"></div><div class="row hint"><span id="pixels"></span><button onclick="play()" id="play">▶ Play sequence</button></div>
+<div class="strip">{% for f in seq.frames %}<button onclick="pick({{f.step}})"><img src="{{url_for('files',run=name,file=f.step|string+'.png')}}" alt=""><span>0{{f.step}} &nbsp;{{f.operation|capitalize}}</span></button>{% endfor %}</div></article>
+<article><div class="row"><h2>Answer check</h2><small id="count"></small></div><div id="answers" aria-live="polite"></div>
+<div class="row links"><a id="csv" download>Export CSV ↓</a><a href="{{url_for('files',run=name,file='sequence.json')}}" download>Sequence JSON ↓</a></div>
+</article></section>
+<article class="bottom"><div class="row"><h2>Compare evaluators</h2>
+<form method="post" id="infer" onsubmit="this.action='/run/'+encodeURIComponent(run)+'/'+this.elements.key.value; this.querySelector('button').textContent='Running…'; this.querySelector('button').disabled=true"><select name="key" aria-label="Pretrained model">{% for k,m in models.items() %}<option value="{{k}}">{{m.split('/')[-1]}}</option>{% endfor %}</select> <button>Run VLM</button></form></div>
+<div id="compare"></div>
+<details><summary>Test your own predictions</summary><p>Download a prediction template, fill the last column with one answer per row, then import it here. Scoring runs in your browser and clears on refresh.</p><button onclick="templateCSV()">Download template</button> <input type="file" accept=".csv" aria-label="Import predictions" onchange="importCSV(this)"><p id="notice" role="status"></p></details><p>Pretrained inference needs the research installation and an initial model download. Each frame is evaluated independently.</p></article>
+<footer>U. Omprasad · Vaishnavi Matcha · Yara Bharath Kumar</footer>
+</main>
+<dialog id="guide"><button aria-label="Close" class="close" onclick="this.parentNode.close()">✕</button><h2>Metric guide</h2>
+<p><b>CA · Counterfactual accuracy</b><br>Correct answers across all states, including the original.</p>
+<p><b>ES · Evidence sensitivity</b><br>Valid answers that changed when the reference changed. A change may still be wrong.</p>
+<p><b>CC · Causal consistency</b><br>Adjacent answer pairs with both endpoints correct, over all pairs.</p>
+<p><b>HR · Hallucination rate proxy</b><br>Incorrect positive presence, colour or position claims divided by all answers. Lower is better.</p>
+<p>Stability counts correct pairs when the reference stayed fixed. Invalid responses count as errors. A dash means no eligible observations.</p></dialog>
+<dialog id="upload"><button aria-label="Close" class="close" onclick="this.parentNode.close()">✕</button><h2>New sequence</h2>
+<form action="/create" method="post" enctype="multipart/form-data">
+<p>Choose a photo with a single clear target. Click around its outline to create a mask.</p>
+<input type="file" name="image" accept="image/jpeg,image/png,image/webp" required onchange="preview(this)">
+<canvas id="canvas" width="500" height="1"></canvas><input type="hidden" name="points" value="[]">
+<button type="button" onclick="pts.pop();draw()">Undo point</button>
+<label>Object name<input name="label" required pattern="[a-zA-Z ]{1,30}" placeholder="e.g. backpack"></label>
+<label><input type="checkbox" name="auto" onchange="this.form.elements.label.required=!this.checked"> Use YOLO + SAM 2 instead (research install)</label>
+<label>Interventions<select name="variant"><option value="0">Recolour → move or occlude → remove</option><option value="1">Shrink → recolour → remove</option><option value="2">Flip → recolour → remove</option><option value="3">Shrink → recolour → replace (auto only)</option></select></label>
+<label>Background fill<select name="method"><option value="nearest">Nearest pixel · offline</option><option value="opencv">OpenCV Telea</option></select></label>
+<p id="feedback" role="alert"></p><button class="primary">Generate sequence</button></form></dialog>
+<script>const seq={{seq|tojson}},results={{results|tojson}},run={{name|tojson}};</script><script src="/static/lab.js"></script></body></html>
+
