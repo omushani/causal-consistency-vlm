@@ -49,7 +49,7 @@ function fillRegion(rgba,mask,w){
  }
  return out
 }
-function transformPhoto(rgba,mask,w,h,color){
+function transformPhoto(rgba,mask,w,h,color,reconstruction=null){
  let x0=w,y0=h,x1=0,y1=0,total=0;
  const tinted=rgba.slice();
  mask.forEach((on,i)=>{
@@ -60,7 +60,7 @@ function transformPhoto(rgba,mask,w,h,color){
   for(let k=0;k<3;k++)tinted[p+k]=palette[color][k]*light
  });
  if(total<Math.max(30,mask.length*.002)||total>mask.length*.75)throw Error('Outline between 0.2% and 75% of the photo.');
- const clean=fillRegion(tinted,mask,w),small=clean.slice(),reduced=new Uint8Array(mask.length);
+ const clean=reconstruction||fillRegion(tinted,mask,w),small=clean.slice(),reduced=new Uint8Array(mask.length);
  const cx=(x0+x1)/2,cy=(y0+y1)/2;
  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
   const sx=Math.round(cx+(x-cx)/.65),sy=Math.round(cy+(y-cy)/.65),s=sy*w+sx,i=y*w+x;
@@ -71,19 +71,55 @@ function transformPhoto(rgba,mask,w,h,color){
  const union=mask.map((v,i)=>v||reduced[i]);
  return [[rgba,new Uint8Array(mask.length)],[tinted,mask],[small,union],[clean,reduced]]
 }
-function estimate(mask){
- const counts=Object.fromEntries(Object.keys(palette).map(c=>[c,0])),d=sourcePhoto.data;
- mask.forEach((on,i)=>{
-  if(!on||i%3)return;
-  let best=Infinity,key;
-  for(const k of Object.keys(palette)){
-   const p=palette[k],dist=(d[4*i]-p[0])**2+(d[4*i+1]-p[1])**2+(d[4*i+2]-p[2])**2;
-   if(dist<best){best=dist;key=k}
+function colorVote(d,mask,w){
+ const votes=new Float64Array(9);
+ let count=0,neutral=0,light=0,dark=0,mean=0,square=0;
+ const h=mask.length/w;
+ for(let i=0;i<mask.length;i++){
+  if(!mask[i])continue;
+  const r=d[4*i]/255,g=d[4*i+1]/255,b=d[4*i+2]/255;
+  const hi=Math.max(r,g,b),delta=hi-Math.min(r,g,b),lum=.299*r+.587*g+.114*b;
+  const edge=i<w||i>=w*(h-1)||i%w===0||i%w===w-1||!mask[i-1]||!mask[i+1]||!mask[i-w]||!mask[i+w];
+  let weight=edge?.28:1,k;
+  if(delta>.095&&delta>.24*hi&&hi>.17){
+   const angle=((hi===r?(g-b)/delta:hi===g?2+(b-r)/delta:4+(r-g)/delta)+6)%6*60;
+   k=angle<15?0:angle<42?4:angle<72?3:angle<168?2:angle<257?1:angle<336?5:0;
+   weight*=1.2+.8*delta
+  }else{
+   neutral++;k=lum<.21?6:lum>.81?7:8;
+   if(lum<.09||lum>.94)weight*=.35
   }
-  counts[key]++
- });
- return Object.keys(counts).sort((a,b)=>counts[b]-counts[a])[0]
+  count++;light+=Number(lum>.65);dark+=Number(lum<.31);mean+=lum;square+=lum*lum;
+  votes[k]+=weight
+ }
+ if(!count)return null;
+ const names=Object.keys(palette),order=names.map((_,i)=>i).sort((a,b)=>votes[b]-votes[a]);
+ const reflective=neutral/count>.88&&Math.sqrt(Math.max(0,square/count-(mean/count)**2))>.19&&Math.min(light,dark)/count>.12;
+ const k=reflective?8:order[0];
+ return {color:names[k],share:votes[k]/votes.reduce((a,b)=>a+b,0),reflective,runnerUp:names[order[0]===k?order[1]:order[0]]}
 }
+function estimate(mask){
+ const result=colorVote(sourcePhoto.data,mask,width);
+ if(!result)return 'gray';
+ const {color,share,reflective,runnerUp}=result;
+ $('#colourHelp').textContent=reflective?'Mixed highlights and shadows. Verify the neutral tone.':
+  'Estimated '+color+' · '+Math.round(share*100)+'% of weighted votes. '+(share<.6?'Also sees '+runnerUp+'. Check the label or sample the object.':'Review before scoring.');
+ return color
+}
+function pickMode(active){
+ $('#pickColour').setAttribute('aria-pressed',String(active));
+ if(active)$('#colourHelp').textContent='Tap a representative patch inside the outline. Avoid glare and shadows.'
+}
+$('#pickColour').onclick=()=>pickMode($('#pickColour').getAttribute('aria-pressed')!=='true');
+function sampleColour(x,y){
+ const mask=redraw(false),patch=new Uint8Array(width*height);
+ if(!mask[y*width+x]){$('#editError').textContent='Choose a point inside the mask.';return}
+ for(let j=Math.max(0,y-4);j<=Math.min(height-1,y+4);j++)
+  for(let i=Math.max(0,x-4);i<=Math.min(width-1,x+4);i++)patch[j*width+i]=mask[j*width+i];
+ $('#originalColour').value=estimate(patch);pickMode(false);
+ $('#colourHelp').textContent='Sampled '+$('#originalColour').value+' from the original photo.'
+}
+$('#originalColour').onchange=()=>{$('#colourHelp').textContent='Original colour set manually.';pickMode(false)};
 function outlinePath(){
  ctxPhoto.beginPath();for(const v of vertices)ctxPhoto.lineTo(...v);ctxPhoto.closePath()
 }
@@ -113,13 +149,13 @@ async function openPhoto(file){
   const image=new Image();image.src=sample?coffeeURL:(url=URL.createObjectURL(file));
   await image.decode();
   const scale=Math.min(1,900/Math.max(image.naturalWidth,image.naturalHeight));
-  clearDetection();
+  clearDetection();pickMode(false);$('#colourHelp').textContent='';$('#repairState').textContent='';
   width=canvasPhoto.width=Math.max(1,Math.round(image.naturalWidth*scale));
   height=canvasPhoto.height=Math.max(1,Math.round(image.naturalHeight*scale));
   ctxPhoto.fillStyle='white';ctxPhoto.fillRect(0,0,width,height);ctxPhoto.drawImage(image,0,0,width,height);
   sourcePhoto=ctxPhoto.getImageData(0,0,width,height);example=sample;
   vertices=sample?[[171,111],[175,86],[187,61],[207,42],[233,27],[256,20],[278,16],[307,16],[337,22],[364,34],[386,50],[401,73],[409,96],[410,120],[403,151],[394,179],[380,216],[348,247],[321,265],[316,280],[267,285],[259,276],[230,311],[207,308],[194,298],[193,277],[201,256],[214,235],[192,208],[181,179],[173,138]]:[];
-  $('#objectName').value=sample?'cup':'';redraw();if(sample)$('#originalColour').value='red';
+  $('#objectName').value=sample?'cup':'';redraw();
   $('#newColour').value=$('#originalColour').value==='blue'?'green':'blue';
   $('#editor').showModal()
  }catch(e){$('#photoStatus').textContent=e.message+' Try a JPEG, PNG or WebP photo.'}
@@ -129,19 +165,27 @@ $('#choose').onclick=()=>$('#localPhoto').click();
 $('#sample').onclick=()=>openPhoto(null);
 $('#localPhoto').onchange=e=>{const f=e.target.files[0];if(f)openPhoto(f);e.target.value=''};
 canvasPhoto.onclick=e=>{
- if(automaticMask||segmentBusy)return;
+ if(segmentBusy||repairJob)return;
  const r=canvasPhoto.getBoundingClientRect();
+ if($('#pickColour').getAttribute('aria-pressed')==='true'){
+  return sampleColour(Math.floor((e.clientX-r.left)*width/r.width),Math.floor((e.clientY-r.top)*height/r.height))
+ }
+ if(automaticMask)return;
  vertices.push([Math.round((e.clientX-r.left)*width/r.width),Math.round((e.clientY-r.top)*height/r.height)]);redraw()
 };
-$('#clearShape').onclick=()=>{clearDetection();vertices=[];redraw()};
+$('#clearShape').onclick=()=>{clearDetection();pickMode(false);$('#colourHelp').textContent='';vertices=[];redraw()};
 $('#undo').onclick=()=>{vertices.pop();redraw()};
 $('#changeMask').onclick=()=>$('#editor').showModal();
-function installPhoto(){
+async function installPhoto(){
  const label=$('#objectName').value.toLowerCase().trim(),from=$('#originalColour').value,to=$('#newColour').value;
  if(!/^[a-z][a-z ]{0,29}$/.test(label))throw Error('Enter an object name using English letters.');
  if(!automaticMask&&vertices.length<3)throw Error('Tap at least three points around the object.');
  if(from===to)throw Error('Pick two different colours.');
- const mask=redraw(false),states=transformPhoto(sourcePhoto.data,mask,width,height,to);
+ const mask=redraw(false);
+ const area=mask.reduce((a,b)=>a+b,0);
+ if(area<Math.max(30,mask.length*.002)||area>mask.length*.75)throw Error('Outline between 0.2% and 75% of the photo.');
+ const restored=$('#repairMethod').value==='lama'?await repair(mask):null;
+ const states=transformPhoto(sourcePhoto.data,mask,width,height,to,restored);
  const target=document.createElement('canvas');target.width=width;target.height=height;
  const ctx=target.getContext('2d'),frames=[],files={};
  function encode(data){ctx.putImageData(new ImageData(data,width,height),0,0);return target.toDataURL('image/png')}
@@ -166,10 +210,10 @@ function installPhoto(){
  for(const k of Object.keys(results))delete results[k];
  for(const k of Object.keys(embedded))delete embedded[k];
  Object.assign(embedded,files);
- Object.assign(seq,{size:[width,height],frames,source:example?'Coffee sample':'Local photo',method:'Boundary fill',outline:vertices.map(v=>v.slice()),segmentation:selectedBox?{detector:"YOLOv10n",model:"SAM 2.1 Hiera Tiny",...selectedBox}:"polygon",scale:.65});
+ Object.assign(seq,{size:[width,height],frames,source:example?'Coffee sample':'Local photo',method:restored?'LaMa':'Boundary fill',outline:vertices.map(v=>v.slice()),segmentation:selectedBox?{detector:"YOLOv10n",model:"SAM 2.1 Hiera Tiny",...selectedBox}:"polygon",scale:.65});
  photoMode=true;$('#model').replaceChildren(new Option('Reference only',''));
  $('#notice').textContent='';$('#clipState').textContent='';
- $('.info').firstElementChild.textContent=seq.source+(selectedBox?' · YOLO + SAM 2.1':'')+' · '+width+' × '+height+' px'+(example?' · Rachel Michetti, CC0':'');
+ $('.info').firstElementChild.textContent=seq.source+' · '+seq.method+(selectedBox?' · YOLO + SAM 2.1':'')+' · '+width+' × '+height+' px'+(example?' · Rachel Michetti, CC0':'');
  $('.info').lastElementChild.textContent='Review the edits and labels. Run CLIP or import predictions for scores.';
  document.querySelectorAll('.strip button').forEach((button,i)=>{
   button.querySelector('img').src=files[i+'.png'];
@@ -180,7 +224,32 @@ function installPhoto(){
  $('#view').value='';$('#editor').close();pick(1);
  $('.info').scrollIntoView({block:'start'})
 }
-$('#processPhoto').onclick=()=>{try{installPhoto()}catch(e){$('#editError').textContent=e.message}};
+let repairJob=null;
+function repair(mask){
+ return new Promise((resolve,reject)=>{
+  const url=URL.createObjectURL(new Blob([workerSource],{type:'text/javascript'}));
+  let worker;
+  try{worker=new Worker(url,{type:'module'})}finally{URL.revokeObjectURL(url)}
+  const controls=Array.from(document.querySelectorAll('#editor button:not(.close):not(#cancelRepair), #editor select, #editor input')).filter(c=>!c.disabled);
+  controls.forEach(c=>c.disabled=true);
+  $('#cancelRepair').hidden=false;
+  function finish(data,err){
+   worker.terminate();repairJob=null;controls.forEach(c=>c.disabled=false);$('#cancelRepair').hidden=true;
+   $('#repairState').textContent='';
+   if(err)reject(Error(err+' Choose Quick fill to use the offline method.'));else resolve(data)
+  }
+  repairJob=()=>finish(null,'Reconstruction cancelled.');
+  worker.onmessage=({data})=>{
+   if(data.message)$('#repairState').textContent=data.message;
+   if(data.error||data.clean)finish(data.clean,data.error)
+  };
+  worker.onerror=e=>finish(null,e.message||'Worker failed.');
+  worker.postMessage({repair:true,photo:sourcePhoto,mask})
+ })
+}
+$('#cancelRepair').onclick=()=>repairJob?.();
+$('#editor').addEventListener('close',()=>{repairJob?.();pickMode(false)});
+$('#processPhoto').onclick=async()=>{try{await installPhoto()}catch(e){$('#editError').textContent=e.message}};
 function saveLink(){
  if(!photoMode)return;
  const link=$('#png'),suffix=['-mask','-diff'].includes($('#view').value)?$('#view').value:'';

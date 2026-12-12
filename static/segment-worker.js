@@ -91,7 +91,50 @@ async function segment(index){
 }
 self.onmessage=async({data})=>{
  try{
+  if(data.repair)return await reconstruct(data.photo,data.mask);
   if(data.photo)await detectPhoto(data.photo);
   await segment(data.index||0)
  }catch(e){postMessage({error:stage+' '+e.message})}
 };
+
+// Reconstruct a background in a disposable worker. Keep unmasked pixels byte-identical.
+async function reconstruct(photo,mask){
+ w=photo.width;h=photo.height;
+ weights.LaMa='https://huggingface.co/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx';
+ progress('Starting the local background model…');
+ ort=await import(runtime+'ort.min.mjs');
+ ort.env.wasm.wasmPaths=runtime;ort.env.wasm.numThreads=1;
+ const net=await session('LaMa');
+ const n=512,N=n*n;
+ const src=new OffscreenCanvas(w,h),square=new OffscreenCanvas(n,n);
+ const original=src.getContext('2d'),ctx=square.getContext('2d');
+ original.putImageData(photo,0,0);
+ ctx.imageSmoothingQuality='high';
+ ctx.drawImage(src,0,0,n,n);
+ const input=ctx.getImageData(0,0,n,n),rgb=new Float32Array(N*3),hole=new Float32Array(N);
+ for(let i=0;i<N;i++){
+  for(let k=0;k<3;k++)rgb[i+k*N]=input.data[i*4+k]/255;
+ }
+ // Give LaMa a 3px margin to avoid reconstructing from antialiased edges.
+ for(let i=0;i<mask.length;i++)if(mask[i]){
+  const x=Math.floor(i%w*n/w),y=Math.floor(Math.floor(i/w)*n/h);
+  const r=Math.max(3,Math.ceil(n/Math.min(w,h)));
+  for(let v=Math.max(0,y-r);v<=Math.min(n-1,y+r);v++)
+   hole.fill(1,v*n+Math.max(0,x-r),v*n+Math.min(n,x+r+1))
+ }
+ progress('LaMa is reconstructing the background…');
+ const output=await net.run({image:new ort.Tensor('float32',rgb,[1,3,n,n]),mask:new ort.Tensor('float32',hole,[1,1,n,n])});
+ const filled=output[net.outputNames[0]].data;
+ if(filled.length!==3*N)throw Error('Unexpected output size');
+ let peak=0;
+ for(const value of filled)peak=Math.max(peak,value);
+ if(!Number.isFinite(peak)||peak<=0)throw Error('Invalid reconstruction');
+ const scale=peak<=1.01?255:1;
+ for(let i=0;i<N;i++)for(let k=0;k<3;k++)input.data[4*i+k]=filled[i+k*N]*scale;
+ ctx.putImageData(input,0,0);
+ original.drawImage(square,0,0,w,h);
+ const image=original.getImageData(0,0,w,h).data;
+ for(let i=0;i<mask.length;i++)if(mask[i])for(let k=0;k<3;k++)photo.data[i*4+k]=image[i*4+k];
+ await net.release();
+ postMessage({clean:photo.data},[photo.data.buffer])
+}

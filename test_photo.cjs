@@ -2,7 +2,7 @@ const fs=require('fs'),assert=require('node:assert/strict'),vm=require('node:vm'
 const html=fs.readFileSync('docs/index.html','utf8');
 new vm.Script([...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]).join('\n'));
 const src=fs.readFileSync('static/photo.js','utf8');
-const {transformPhoto}=vm.runInNewContext(src.slice(src.indexOf('function border'),src.indexOf('function estimate'))+';({transformPhoto})',{palette:{blue:[32,92,232]}});
+const {transformPhoto,colorVote}=vm.runInNewContext(src.slice(src.indexOf('function border'),src.indexOf('function estimate'))+';({transformPhoto,colorVote})',{palette:{red:[],blue:[32,92,232],green:[],yellow:[],orange:[],purple:[],black:[],white:[],gray:[]}});
 for(const [w,h] of [[80,40],[45,114],[900,600]]){
  const input=new Uint8ClampedArray(w*h*4).fill(255),mask=new Uint8Array(w*h);
  for(let i=0;i<mask.length;i++)if(i%w<w*.35 && i/w<h*.6){mask[i]=1;input[i*4+1]=input[i*4+2]=0}
@@ -34,3 +34,11 @@ for(const [w,h] of [[60,40],[40,60]]){
  assert.equal(mask[w*h-1],0)
 }
 console.log('YOLO coordinate recovery and SAM mask resampling passed.');
+
+const solid=new Uint8Array(100).fill(1);
+for(const [rgb,expected] of [[[106,18,13],'red'],[[27,75,190],'blue'],[[144,144,144],'gray'],[[239,239,239],'white']]){
+ const pixels=new Uint8ClampedArray(400);
+ for(let i=0;i<100;i++)pixels.set([...rgb,255],4*i);
+ assert.equal(colorVote(pixels,solid,10).color,expected)
+}
+console.log('Colour checks passed.');

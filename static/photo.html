@@ -13,13 +13,16 @@
 <label id="targetLabel" hidden>Detected object<select id="targets"></select></label></div>
 <p id="segmentState" role="status"></p>
 <canvas id="outline"></canvas>
-<div class="row"><button id="undo">Undo point</button><button id="clearShape">Clear outline</button><span id="coverage"></span></div>
+<div class="row"><button id="undo">Undo point</button><button id="clearShape">Clear outline</button><button id="pickColour" aria-pressed="false">Sample colour</button><span id="coverage"></span></div>
 <div class="photoOptions">
 <label>Object name<input id="objectName" placeholder="e.g. cup" maxlength="30"></label>
 <label>Original colour<select id="originalColour"></select></label>
 <label>New colour<select id="newColour"></select></label>
 </div>
-<p>Check the estimated colour before continuing. The sequence recolours, shrinks and removes the object. Background fill is approximate.</p>
+<p id="colourHelp" role="status"></p>
+<label>Background reconstruction<select id="repairMethod"><option value="lama">LaMa · detailed reconstruction</option><option value="quick">Quick fill · offline</option></select></label>
+<p>LaMa downloads about 200 MB on first use. The reconstructed area is an estimate. Review the removed frame before scoring.</p>
+<p id="repairState" role="status"></p><button id="cancelRepair" hidden>Cancel reconstruction</button>
 <p id="editError" role="alert"></p>
 <button id="processPhoto" class="primary">Generate sequence</button>
 </dialog>
@@ -37,7 +40,7 @@
 .photoOptions{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:10px}
 .photoOptions label{margin:10px 0 0;min-width:0}
 #editor p{margin:6px 0}#editError,#photoStatus{color:#a83d28}
-#targetLabel{margin:0}#targetLabel[hidden]{display:none}#segmentState{color:#5145cb;overflow-wrap:anywhere}#coverage{font-size:12px;color:#545e78}
+#targetLabel{margin:0}#targetLabel[hidden]{display:none}#segmentState{color:#5145cb;overflow-wrap:anywhere}#pickColour[aria-pressed=true]{background:#5145cb;color:white}#repairState,#colourHelp{color:#5145cb}#coverage{font-size:12px;color:#545e78}
 #clipState{color:#5145cb}
 @media(max-width:520px){.photoOptions{grid-template-columns:1fr 1fr}.photoOptions label:first-child{grid-column:span 2}.photoBar{padding:12px}#editor{padding:12px}}
 </style>

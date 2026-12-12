@@ -32,7 +32,7 @@ function showSelection(mask){
  return count
 }
 function automaticSelection(){
- clearDetection();
+ clearDetection();pickMode(false);
  busySegmentation(true);
  $('#segmentState').textContent='Starting YOLO…';
  const url=URL.createObjectURL(new Blob([workerSource],{type:'text/javascript'}));
