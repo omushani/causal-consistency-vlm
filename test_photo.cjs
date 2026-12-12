@@ -2,7 +2,7 @@ const fs=require('fs'),assert=require('node:assert/strict'),vm=require('node:vm'
 const html=fs.readFileSync('docs/index.html','utf8');
 new vm.Script([...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]).join('\n'));
 const src=fs.readFileSync('static/photo.js','utf8');
-const {transformPhoto,colorVote}=vm.runInNewContext(src.slice(src.indexOf('function border'),src.indexOf('function estimate'))+';({transformPhoto,colorVote})',{palette:{red:[],blue:[32,92,232],green:[],yellow:[],orange:[],purple:[],black:[],white:[],gray:[]}});
+const {transformPhoto,colorVote,shellVote}=vm.runInNewContext(src.slice(src.indexOf('function border'),src.indexOf('function estimate'))+';({transformPhoto,colorVote,shellVote})',{palette:{red:[],blue:[32,92,232],green:[],yellow:[],orange:[],purple:[],black:[],white:[],gray:[]}});
 for(const [w,h] of [[80,40],[45,114],[900,600]]){
  const input=new Uint8ClampedArray(w*h*4).fill(255),mask=new Uint8Array(w*h);
  for(let i=0;i<mask.length;i++)if(i%w<w*.35 && i/w<h*.6){mask[i]=1;input[i*4+1]=input[i*4+2]=0}
@@ -42,3 +42,9 @@ for(const [rgb,expected] of [[[106,18,13],'red'],[[27,75,190],'blue'],[[144,144,
  assert.equal(colorVote(pixels,solid,10).color,expected)
 }
 console.log('Colour checks passed.');
+
+const bowl=new Uint8ClampedArray(100*100*4),area=new Uint8Array(100*100).fill(1);
+for(let y=0;y<100;y++)for(let x=0;x<100;x++)bowl.set(x<10||x>=90||y<10||y>=90?[134,15,12,255]:[248,151,40,255],(y*100+x)*4);
+assert.equal(colorVote(bowl,area,100).color,'orange');
+assert.equal(shellVote(bowl,area,100).color,'red');
+console.log('Container shell check passed.');

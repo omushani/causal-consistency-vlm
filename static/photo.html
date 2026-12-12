@@ -1,3 +1,15 @@
+<article id="benchmark">
+<div class="row"><h2>COCO 2017 benchmark</h2><a href="benchmark.csv" download>Scores &amp; intervals ↓</a></div>
+<p>1,000 photos · 78 categories · 3,000 sequences per model</p>
+<div style="overflow:auto"><table><thead><tr><th>CLIP ViT-B/32</th><th>Accuracy</th><th>Evidence sensitivity</th><th>Causal consistency</th><th>HR proxy ↓</th></tr></thead>
+<tbody><tr><td>OpenAI</td><td>58.53%</td><td>58.77%</td><td>44.56%</td><td>30.34%</td></tr>
+<tr><td>LAION</td><td>45.54%</td><td>38.29%</td><td>26.00%</td><td>18.35%</td></tr></tbody></table></div>
+<p>OpenAI was more consistent across edits. After removal, OpenAI still reported the target in 761 photos and LAION in 438. LAION also missed more targets in the original photos.</p>
+<details><summary>How we measured it and what to check</summary>
+<p>The same 1,000 annotated COCO photos were recoloured twice and edited with OpenCV to remove the target. Each model saw 5,000 distinct frames shared across three paths per photo. Presence and colour produced 24,000 scored answer positions. Estimates on 358 originals received less than half of the weighted colour votes. Inspect ambiguous colours and removal artifacts before drawing conclusions.</p>
+<p><a href="coco-openai.zip">OpenAI predictions ↓</a> · <a href="coco-laion.zip">LAION predictions ↓</a> · <a href="benchmark.json">Run metadata</a> · <a href="https://github.com/omushani/causal-consistency-vlm/actions/runs/48941725702">Execution logs</a></p>
+</details></article>
+<h2 style="margin-top:22px">Interactive experiment</h2>
 <section class="photoBar">
 <div><strong>Real photo lab</strong><p>Detect objects with YOLO and outline them with SAM 2.1.</p></div>
 <button id="sample">Try coffee photo</button><button class="primary" id="choose">Choose photo</button>
@@ -21,6 +33,7 @@
 </div>
 <p id="colourHelp" role="status"></p>
 <label>Background reconstruction<select id="repairMethod"><option value="lama">LaMa · detailed reconstruction</option><option value="quick">Quick fill · offline</option></select></label>
+<label id="marginControl">Extra context for object edges<select id="margin"><option value="3">Standard</option><option value="14">Wider · shadows or halos</option></select></label>
 <p>LaMa downloads about 200 MB on first use. The reconstructed area is an estimate. Review the removed frame before scoring.</p>
 <p id="repairState" role="status"></p><button id="cancelRepair" hidden>Cancel reconstruction</button>
 <p id="editError" role="alert"></p>
@@ -32,6 +45,8 @@
 <p>Optional CLIP classification downloads model files from Hugging Face and code from jsDelivr on first use (over 100 MB). Your image stays on this device. Use the CSV template below to score other predictions.</p>
 </div>
 <style>
+#benchmark{scroll-margin-top:18px}#benchmark th{text-align:left;padding:12px;color:#535d78;font-size:13px}#benchmark td{background:white;font-weight:500}#benchmark td:nth-child(4){background:#f2f1ff;color:#4439aa;font-weight:700}#benchmark table{margin:5px 0}#benchmark p{margin:9px 0}
+
 .photoBar,#photoTools{padding:16px 19px;border-radius:14px;background:#fff;border:1px solid #dcdcef;margin:14px 0}
 .photoBar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:linear-gradient(110deg,#fff,#f1f0ff)}
 .photoBar div{margin-right:auto}.photoBar strong{font-size:17px}.photoBar p,#photoTools p{margin:3px 0}#photoTools a{margin-left:12px}

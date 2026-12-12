@@ -98,9 +98,35 @@ function colorVote(d,mask,w){
  const k=reflective?8:order[0];
  return {color:names[k],share:votes[k]/votes.reduce((a,b)=>a+b,0),reflective,runnerUp:names[order[0]===k?order[1]:order[0]]}
 }
+// Vote on a shell just inside the silhouette to reduce bias from a container's contents.
+function shellVote(data,mask,w){
+ const size=mask.length,depth=new Uint16Array(size),q=new Int32Array(size),ring=new Uint8Array(size);
+ let end=0,area=0;
+ for(let i=0;i<size;i++)if(mask[i]){
+  area++;
+  if(i<w||i>=size-w||i%w===0||i%w===w-1||!mask[i-1]||!mask[i+1]||!mask[i-w]||!mask[i+w]){
+   depth[i]=1;q[end++]=i
+  }
+ }
+ if(area<500)return null;
+ const limit=Math.max(4,Math.round(Math.sqrt(area)*.065));
+ for(let pos=0;pos<end;pos++){
+  const i=q[pos];
+  if(depth[i]>2)ring[i]=1;
+  if(depth[i]<limit)border(i,w,size,j=>{
+   if(mask[j]&&!depth[j]){depth[j]=depth[i]+1;q[end++]=j}
+  })
+ }
+ return colorVote(data,ring,w)
+}
 function estimate(mask){
  const result=colorVote(sourcePhoto.data,mask,width);
  if(!result)return 'gray';
+ const outside=/^(cup|mug|bowl|glass|wine glass|vase|pot|container|basket|bottle)$/i.test($('#objectName').value.trim())?shellVote(sourcePhoto.data,mask,width):null;
+ if(outside&&outside.color!==result.color&&outside.share>=.33){
+  $('#colourHelp').textContent='Outer edge looks '+outside.color+', full selection looks '+result.color+'. Check the exterior or sample a patch.';
+  return outside.color
+ }
  const {color,share,reflective,runnerUp}=result;
  $('#colourHelp').textContent=reflective?'Mixed highlights and shadows. Verify the neutral tone.':
   'Estimated '+color+' · '+Math.round(share*100)+'% of weighted votes. '+(share<.6?'Also sees '+runnerUp+'. Check the label or sample the object.':'Review before scoring.');
@@ -119,6 +145,9 @@ function sampleColour(x,y){
  $('#originalColour').value=estimate(patch);pickMode(false);
  $('#colourHelp').textContent='Sampled '+$('#originalColour').value+' from the original photo.'
 }
+$('#objectName').onchange=()=>{
+ if(automaticMask||vertices.length>=3)$('#originalColour').value=estimate(redraw(false))
+};
 $('#originalColour').onchange=()=>{$('#colourHelp').textContent='Original colour set manually.';pickMode(false)};
 function outlinePath(){
  ctxPhoto.beginPath();for(const v of vertices)ctxPhoto.lineTo(...v);ctxPhoto.closePath()
@@ -210,7 +239,7 @@ async function installPhoto(){
  for(const k of Object.keys(results))delete results[k];
  for(const k of Object.keys(embedded))delete embedded[k];
  Object.assign(embedded,files);
- Object.assign(seq,{size:[width,height],frames,source:example?'Coffee sample':'Local photo',method:restored?'LaMa':'Boundary fill',outline:vertices.map(v=>v.slice()),segmentation:selectedBox?{detector:"YOLOv10n",model:"SAM 2.1 Hiera Tiny",...selectedBox}:"polygon",scale:.65});
+ Object.assign(seq,{size:[width,height],frames,source:example?'Coffee sample':'Local photo',method:restored?'LaMa':'Boundary fill',margin:restored?Number($('#margin').value):0,outline:vertices.map(v=>v.slice()),segmentation:selectedBox?{detector:"YOLOv10n",model:"SAM 2.1 Hiera Tiny",...selectedBox}:"polygon",scale:.65});
  photoMode=true;$('#model').replaceChildren(new Option('Reference only',''));
  $('#notice').textContent='';$('#clipState').textContent='';
  $('.info').firstElementChild.textContent=seq.source+' · '+seq.method+(selectedBox?' · YOLO + SAM 2.1':'')+' · '+width+' × '+height+' px'+(example?' · Rachel Michetti, CC0':'');
@@ -244,7 +273,7 @@ function repair(mask){
    if(data.error||data.clean)finish(data.clean,data.error)
   };
   worker.onerror=e=>finish(null,e.message||'Worker failed.');
-  worker.postMessage({repair:true,photo:sourcePhoto,mask})
+  worker.postMessage({repair:true,photo:sourcePhoto,mask,margin:Number($("#margin").value)})
  })
 }
 $('#cancelRepair').onclick=()=>repairJob?.();
@@ -292,3 +321,5 @@ async function runClip(){
  }finally{buttons.forEach(s=>$(s).disabled=false)}
 }
 $('#clip').onclick=runClip;
+
+$('#repairMethod').onchange=()=>$('#marginControl').style.display=$('#repairMethod').value==='lama'?'block':'none';

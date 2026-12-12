@@ -8,13 +8,36 @@ When one visual fact changes, does a model update the relevant answer and retain
 
 In the browser demo, use the arrow keys to change frames. Choose **Before / after** to drag a comparison divider. Under **Test your own predictions**, download a CSV template and import a completed copy to score your answers locally. Run the Python app to create sequences from photos and evaluate pretrained models.
 
+## COCO 2017 validation results
+
+[Run and logs](https://github.com/omushani/causal-consistency-vlm/actions/runs/48941725702) · [Scores and paired intervals](docs/benchmark.csv) · [Model revisions and counts](docs/benchmark.json) · [OpenAI observations](docs/coco-openai.zip) · [LAION observations](docs/coco-laion.zip)
+
+Both CLIP ViT-B/32 checkpoints saw the same 1,000 validation photographs across 78 object categories. OpenAI had higher consistency by 18.56 percentage points (paired 95% bootstrap interval 16.59–20.51 points). Both models often reported the object after removal. LAION also had more false negatives on original photographs.
+
+| Measurement | OpenAI | LAION |
+|---|---:|---:|
+| Counterfactual accuracy | 58.53% | 45.54% |
+| Evidence sensitivity | 58.77% | 38.29% |
+| Causal consistency | 44.56% | 26.00% |
+| Unsupported positive claim rate (HR proxy, lower is better) | 30.34% | 18.35% |
+| Correct stability | 81.95% | 46.22% |
+| Object reported on original | 869/1,000 | 582/1,000 |
+| Object reported after removal | 761/1,000 | 438/1,000 |
+| Correct original presence and final absence | 115/1,000 | 163/1,000 |
+
+**Protocol.** Seed 753 shuffles the validation split. Take the largest eligible single-instance, non-crowd category covering 1.5–32% of each image. Each photo contributes an original, three texture-preserving recolours and an OpenCV removal. Three paths reuse those five states, each with two successive colour changes and a final removal. Static image classification allows reusing a prediction when the same image occurs on multiple paths. Each model processed 5,000 distinct frames, producing 3,000 paths and 24,000 scored answer positions. The two questions concern presence and colour. If the model predicts absence, its colour response is set to absent. CLIP ranks text alternatives without previous answers.
+
+**Limits.** COCO polygons isolate this test from browser YOLO and SAM errors. The benchmark uses a Telea and Navier–Stokes blend, while the hosted editor also offers [LaMa](https://huggingface.co/Carve/LaMa-ONNX). The run used automatic colour votes from the full mask interior. On 358 originals, the winning share was below 50%. Colour estimates, mask edges, hidden regions and reconstruction artifacts need review. No human verification is implied. The latest browser exterior-colour check was added separately. The experiment measures output behaviour on this subset and cannot establish internal causal reasoning.
+
+**Reproduce.** Run `python audit_coco.py` with the project requirements to verify every archived observation and regenerate the CSV and JSON without downloads. The paired intervals use 2,000 bootstrap resamples of whole photos. To repeat model inference, see [the exact job definition](.github/workflows/coco.yml) and run `python coco_eval.py --model openai` and `python coco_eval.py --model laion`. Archive members contain IDs, automatic labels, predictions and scores. No COCO images are redistributed.
+
 ## Process real photos in the hosted lab
 
 Select **Choose photo** (JPEG, WebP or PNG up to 16 MB), or **Try coffee photo**. Click **Auto-select with YOLO + SAM 2** to download the models and run local detection. The first run needs roughly 140 MB of weights plus runtime files and enough browser memory. Select a different match from **Detected object** if needed. Confirm the highlighted object and original colour before generating the sequence. For manual selection, clear the outline and tap around a single object.
 
 The hosted lab runs [YOLOv10n](https://huggingface.co/onnx-community/yolov10n) (AGPL-3.0) at a confidence threshold of 0.20. It offers up to 15 detections from 80 COCO classes. Each selected box prompts [SAM 2.1 Hiera Tiny](https://huggingface.co/cstr/sam2.1-hiera-tiny-ONNX) (Apache-2.0) in a local ONNX Runtime Web worker. Model downloads come from Hugging Face and runtime files from jsDelivr. Cached image features allow the decoder to switch targets without re-encoding the same photo. Only the selected instance is edited. Use photos containing one target of that class to avoid ambiguous presence questions. A manual outline can still be used without downloading the models.
 
- The browser scales the longest edge to at most 900 pixels. It tints the mask, shrinks the cutout to 65% and removes it using a boundary fill. Inspect the differences and download individual frames, masks and the reference JSON. Refresh clears local changes.
+ The browser scales the longest edge to at most 900 pixels. It tints the mask, shrinks the cutout to 65% and removes it using local LaMa reconstruction or quick boundary fill. LaMa needs a separate first-use download. For multicolour objects check the estimated tone, then click **Sample colour** and tap the surface to override it. Inspect the differences and download individual frames, masks and the reference JSON. Refresh clears local changes.
 
 **Run CLIP locally** optionally fetches Transformers.js and quantized [CLIP](https://huggingface.co/Xenova/clip-vit-base-patch32) weights. It compares two presence prompts and nine colour prompts on each full image. A negative presence decision also yields an absent colour. This constrained zero-shot test differs from open-ended VQA. Review the outline, original label and visible artifacts before interpreting results. Baseline predictions from the street demo are cleared when a photo is loaded. No image upload endpoint is used by the hosted page.
 
@@ -25,7 +48,7 @@ The [coffee sample](https://scikit-image.org/docs/0.20.x/api/skimage.data.html#s
 1. Extract the whole ZIP. Double-click docs/index.html for the interactive, synthetic example. Switch between Extra Trees and Frozen, play the sequence and inspect masks or pixel differences.
 2. Double-click Start.cmd for the local app. It uses an existing compatible Python or creates a virtual environment if dependencies are missing. If setup fails it opens the offline viewer. Python 3.11 or 3.12 is recommended for research. The offline pipeline was tested on Python 3.13.9. Keep the console open. Stop with Ctrl+C.
 3. In New sequence, choose a photo, click a polygon around one object, name it and select a trajectory. A single target should occupy between 0.8% and 48% of the image. Use nearest fill for an offline test. A generated photo sequence shows reference labels until a pretrained model runs. The desktop app binds to loopback only. Do not expose Flask to a public network.
-4. Research.cmd installs the optional stack in .venv and opens the app. Choose automatic YOLO + SAM 2 masks or use a polygon. Run VLM downloads the selected weights on first use. Wait for the page to refresh. Inference is local. A GPU is recommended. A CPU can be slow. The offline viewer never launches inference.
+4. Research.cmd installs the optional stack in .venv and opens the app. Choose automatic YOLO + SAM 2 masks or use a polygon. Run VLM downloads the selected weights on first use. Wait for the page to refresh. Inference is local. A GPU is recommended. A CPU can be slow. The browser editor loads model weights on demand.
 
 Manual launch from this directory in Command Prompt or a terminal with Python active
 
@@ -40,7 +63,7 @@ The default address is http://127.0.0.1:5055/ and --open can select a free port.
 
 ## Run genuine model experiments
 
-The ZIP contains source, synthetic outputs and an optional Colab notebook. It excludes COCO data, Python packages and model weights. The following paths need network access for initial downloads. They were not run on real data in the development sandbox. In Colab, open Pilot.ipynb, select a GPU runtime and upload GitHub source ZIP when prompted. Colab sends the ZIP to your runtime. Use only the supplied project archive.
+The ZIP contains source, synthetic outputs and an optional Colab notebook. It excludes COCO data, Python packages and model weights. The following paths need network access for initial downloads. They were not run on real data in the development sandbox. In Colab, open Pilot.ipynb and select a GPU runtime. The notebook clones the repository.
 
 Start small. Download the 2017 validation set and instance annotations, or manually put the original files at data/val2017/*.jpg and data/annotations/instances_val2017.json. The download command obtains full validation archives even for a single-image pilot. Allow several GB for downloads, cache and generated files. Check free disk space and runtime on the pilot before scaling.
 
@@ -86,7 +109,7 @@ The slides leave CC and support criteria open. These are the operational choices
 | Stability | Correct pairs on unchanged truth | Unchanged pairs |
 | Invalid | Unrecognized outputs | All observations |
 
-ES can reward an incorrect change. CC addresses this. HR excludes denials, absent and invalid predictions. It cannot measure arbitrary free-text hallucinations. Empty denominators display a dash or NA. Scores are micro-averaged. For the synthetic demo, Extra Trees scored 36/36 CA and Frozen scored 18/36 CA over 3 trajectories. No pretrained-model scores are claimed.
+ES can reward an incorrect change. CC addresses this. HR excludes denials, absent and invalid predictions. It cannot measure arbitrary free-text hallucinations. Empty denominators display a dash or NA. Scores are micro-averaged. For the synthetic demo, Extra Trees scored 36/36 CA and Frozen scored 18/36 CA over 3 trajectories. The COCO results above are separate from this synthetic check.
 
 ## Research and software resources
 
@@ -98,3 +121,4 @@ ES can reward an incorrect change. CC addresses this. HR excludes denials, absen
 - [Transformers auto classes](https://huggingface.co/docs/transformers/v4.57.3/model_doc/auto) and [PyTorch installation](https://pytorch.org/get-started/locally/)
 
 Review dataset, image, model and dependency licences before redistributing experiments. Separate real and synthetic results in the dissertation.
+

@@ -13,3 +13,7 @@ custom/
 Trace.html
 check.png
 static/coffee.jpg
+
+!docs/coco-openai.zip
+!docs/coco-laion.zip
+results/

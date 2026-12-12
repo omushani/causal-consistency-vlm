@@ -9,7 +9,7 @@ const classes='person,bicycle,car,motorcycle,airplane,bus,train,truck,boat,traff
 let ort,w,h,boxes,features,decoder,stage;
 function progress(message){stage=message;postMessage({message})}
 async function session(name){
- progress('Loading '+(name==='YOLO'?name:'SAM 2.1 '+name)+'…');
+ progress('Loading '+(name==='YOLO'||name==='LaMa'?name:'SAM 2.1 '+name)+'…');
  const url=weights[name];
  const cache=await self.caches?.open('vlm-weights-1').catch(()=>null);
  let res=await cache?.match(url);
@@ -91,14 +91,14 @@ async function segment(index){
 }
 self.onmessage=async({data})=>{
  try{
-  if(data.repair)return await reconstruct(data.photo,data.mask);
+  if(data.repair)return await reconstruct(data.photo,data.mask,data.margin);
   if(data.photo)await detectPhoto(data.photo);
   await segment(data.index||0)
  }catch(e){postMessage({error:stage+' '+e.message})}
 };
 
 // Reconstruct a background in a disposable worker. Keep unmasked pixels byte-identical.
-async function reconstruct(photo,mask){
+async function reconstruct(photo,mask,margin=3){
  w=photo.width;h=photo.height;
  weights.LaMa='https://huggingface.co/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx';
  progress('Starting the local background model…');
@@ -115,10 +115,10 @@ async function reconstruct(photo,mask){
  for(let i=0;i<N;i++){
   for(let k=0;k<3;k++)rgb[i+k*N]=input.data[i*4+k]/255;
  }
- // Give LaMa a 3px margin to avoid reconstructing from antialiased edges.
+ // Give LaMa a context margin to avoid reconstructing from antialiased edges.
  for(let i=0;i<mask.length;i++)if(mask[i]){
   const x=Math.floor(i%w*n/w),y=Math.floor(Math.floor(i/w)*n/h);
-  const r=Math.max(3,Math.ceil(n/Math.min(w,h)));
+  const r=Math.max(margin,Math.ceil(n/Math.min(w,h)));
   for(let v=Math.max(0,y-r);v<=Math.min(n-1,y+r);v++)
    hole.fill(1,v*n+Math.max(0,x-r),v*n+Math.min(n,x+r+1))
  }
