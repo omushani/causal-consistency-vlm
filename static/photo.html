@@ -1,0 +1,40 @@
+<section class="photoBar">
+<div><strong>Real photo lab</strong><p>Process a photo on this device or try a sample.</p></div>
+<button id="sample">Try coffee photo</button><button class="primary" id="choose">Choose photo</button>
+<input type="file" accept="image/jpeg,image/png,image/webp" hidden id="localPhoto">
+<button hidden id="resetPhoto" onclick="location.reload()">Back to demo</button>
+</section>
+<p id="photoStatus" role="status"></p>
+<dialog id="editor">
+<button class="close" aria-label="Close" onclick="this.parentElement.close()">✕</button>
+<h2>Outline one object</h2>
+<p>Tap points around the edge. The outline closes automatically. Use a single object with a clear background.</p>
+<canvas id="outline"></canvas>
+<div class="row"><button id="undo">Undo point</button><button id="clearShape">Clear outline</button><span id="coverage"></span></div>
+<div class="photoOptions">
+<label>Object name<input id="objectName" placeholder="e.g. cup" maxlength="30"></label>
+<label>Original colour<select id="originalColour"></select></label>
+<label>New colour<select id="newColour"></select></label>
+</div>
+<p>Check the estimated colour before continuing. The sequence recolours, shrinks and removes the object. Background fill is approximate.</p>
+<p id="editError" role="alert"></p>
+<button id="processPhoto" class="primary">Generate sequence</button>
+</dialog>
+<div id="photoTools" hidden>
+<div class="row"><div><button id="changeMask">Edit outline</button> <a id="png" download>Save frame ↓</a></div><button id="clip">Run CLIP locally</button></div>
+<p id="clipState" role="status"></p>
+<p>Optional CLIP classification downloads model files from Hugging Face and code from jsDelivr on first use (over 100 MB). Your image stays on this device. Use the CSV template below to score other predictions.</p>
+</div>
+<style>
+.photoBar,#photoTools{padding:16px 19px;border-radius:14px;background:#fff;border:1px solid #dcdcef;margin:14px 0}
+.photoBar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:linear-gradient(110deg,#fff,#f1f0ff)}
+.photoBar div{margin-right:auto}.photoBar strong{font-size:17px}.photoBar p,#photoTools p{margin:3px 0}#photoTools a{margin-left:12px}
+#editor{width:min(660px,96vw);max-height:94dvh;overflow:auto}
+#outline{width:auto;height:auto;max-width:100%;max-height:43dvh;margin:12px auto;cursor:crosshair}
+.photoOptions{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:10px}
+.photoOptions label{margin:10px 0 0;min-width:0}
+#editor p{margin:6px 0}#editError,#photoStatus{color:#a83d28}
+#coverage{font-size:12px;color:#545e78}
+#clipState{color:#5145cb}
+@media(max-width:520px){.photoOptions{grid-template-columns:1fr 1fr}.photoOptions label:first-child{grid-column:span 2}.photoBar{padding:12px}#editor{padding:12px}}
+</style>

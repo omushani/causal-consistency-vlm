@@ -8,6 +8,14 @@ When one visual fact changes, does a model update the relevant answer and retain
 
 In the browser demo, use the arrow keys to change frames. Choose **Before / after** to drag a comparison divider. Under **Test your own predictions**, download a CSV template and import a completed copy to score your answers locally. Run the Python app to create sequences from photos and evaluate pretrained models.
 
+## Process real photos in the hosted lab
+
+Select **Choose photo** (JPEG, WebP or PNG up to 16 MB), or **Try coffee photo**. Tap points around a single object, check the estimated colour, select a different colour and generate the sequence. The browser scales the longest edge to at most 900 pixels. It tints the mask, shrinks the cutout to 65% and removes it using a boundary fill. Inspect the differences and download individual frames, masks and the reference JSON. Refresh clears local changes.
+
+**Run CLIP locally** optionally fetches Transformers.js and quantized [CLIP](https://huggingface.co/Xenova/clip-vit-base-patch32) weights. It compares two presence prompts and nine colour prompts on each full image. A negative presence decision also yields an absent colour. This constrained zero-shot test differs from open-ended VQA. Review the outline, original label and visible artifacts before interpreting results. Baseline predictions from the street demo are cleared when a photo is loaded. No image upload endpoint is used by the hosted page.
+
+The [coffee sample](https://scikit-image.org/docs/0.20.x/api/skimage.data.html#skimage.data.coffee) is by Rachel Michetti, courtesy of Pikolo Espresso Bar, CC0 via scikit-image. Rebuild the hosted page after browser changes with **python benchmark.py demo** followed by **python -c "from pathlib import Path as P; from export import export; export(P('runs/street-01'), P('docs/index.html'))"**.
+
 ## Start on Windows
 
 1. Extract the whole ZIP. Double-click docs/index.html for the interactive, synthetic example. Switch between Extra Trees and Frozen, play the sequence and inspect masks or pixel differences.

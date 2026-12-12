@@ -22,6 +22,7 @@ function play(){
 }
 function paint(){
  const key=$('#model').value,res=results[key],f=seq.frames[index];
+ if(typeof saveLink==='function')saveLink();
  $('#step').textContent='0'+index+'   '+f.operation[0].toUpperCase()+f.operation.slice(1)+' '+f.target;
  const view=$('#view'), compare=index>0&&view.value==='compare';
  $('#prevOption').disabled=index===0;
@@ -47,7 +48,7 @@ function paint(){
  $('#answers').append(box)
  });
  $('#csv').hidden=!res;$('#csv').href=base+key+'.csv';
- if(key==='custom'){$('#csv').href=csvURL(res.rows);$('#csv').download='my-scores.csv'}
+ if(key==='custom'||key==='clip'){$('#csv').href=csvURL(res.rows);$('#csv').download='my-scores.csv'}
  $('#compare').replaceChildren();
  if(res){
  const table=document.createElement('table'),names=Object.keys(res.metrics);
@@ -66,7 +67,7 @@ function templateCSV(){
  a.href=csvURL(seq.frames.flatMap(f=>Object.keys(f.answers).map((q,i)=>({step:f.step,question:i+1,prediction:'answer'}))));
  a.download='predictions.csv';a.click()
 }
-async function importCSV(input){
+async function importCSV(input,id='custom',title='My predictions'){
  try{
   if(!input.files.length)return;
   if(input.files[0].size>65536)throw Error('Choose a template under 64 KB.');
@@ -92,9 +93,9 @@ async function importCSV(input){
    })
   }
   if(lines.length)throw Error('Remove extra rows from the CSV.');
-  results.custom={model:'My predictions',rows,metrics};
-  if(!$('#model option[value="custom"]'))$('#model').add(new Option('My predictions','custom'));
-  $('#model').value='custom';paint();$('#notice').textContent=rows.length+' predictions scored locally.'
+  results[id]={model:title,rows,metrics};
+  if(!Array.from($('#model').options).some(o=>o.value===id))$('#model').add(new Option(title,id));
+  $('#model').value=id;paint();$('#notice').textContent=rows.length+' predictions scored locally.'
  }catch(e){$('#notice').textContent=e.message}
  finally{input.value=''}
 }

@@ -1,4 +1,4 @@
-"""Make a read-only, standalone presentation of a sequence."""
+"""Build a standalone viewer with local photo editing."""
 from pathlib import Path
 import base64,re,sys,json
 import app
@@ -25,6 +25,9 @@ def export(folder,dest):
     js=js.replace("base+index+(compare?'':view.value)+'.png'","embedded[index+(compare?'':view.value)+'.png']").replace("base+key+'.csv'","embedded[key+'.csv']; $('#csv').download=key+'.csv'")
     for k,v in images.items(): html=html.replace('src="/files/'+quote(folder.name)+'/'+k+'"','src="'+v+'"')
     js=js.replace("base+(index-1)+'.png'", "embedded[(index-1)+'.png']")
+    html=html.replace('<div class="row info">',Path('static/photo.html').read_text(encoding='utf8')+'<div class="row info">')
+    js+="\nconst coffeeURL='data:image/jpeg;base64,"+Path('static/coffee.b64').read_text().strip()+"';\n"
+    js+=Path('static/photo.js').read_text(encoding='utf8')
     html=html.replace('<script src="/static/lab.js"></script>','<script>const embedded='+json.dumps({**images,**files})+';'+js+'\npaint()</script>')
     dest.write_text(html,encoding='utf8')
 
