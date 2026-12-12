@@ -123,10 +123,15 @@ def download(root):
             print('Downloading',key,flush=True)
             partial=archive.with_suffix('.part')
             from urllib.error import URLError
-            try:
-                urlretrieve('https://images.cocodataset.org/'+key+'.zip',partial)
-            except URLError:
-                urlretrieve('https://s3.amazonaws.com/images.cocodataset.org/'+key+'.zip',partial)
+            for url in ['https://s3.amazonaws.com/images.cocodataset.org/'+key+'.zip',
+                        'https://images.cocodataset.org/'+key+'.zip',
+                        'https://huggingface.co/datasets/pcuenq/coco-2017-mirror/resolve/main/'+key.split('/')[-1]+'.zip']:
+                try:
+                    urlretrieve(url,partial)
+                    if __import__('zipfile').is_zipfile(partial): break
+                except (URLError,OSError) as e:
+                    print('Download failed:',e,flush=True)
+            else: raise RuntimeError('COCO archives unavailable')
             if not __import__('zipfile').is_zipfile(partial):
                 raise ValueError('Invalid download. Supply extracted COCO files manually.')
             partial.replace(archive)

@@ -3,11 +3,34 @@ import numpy as np
 from scenes import COLORS
 import json
 
+def estimate_color(im,m):
+    """Estimate a colour inside the mask, reducing boundary, glare and shadow bias."""
+    from PIL import ImageFilter
+    core=m.filter(ImageFilter.MinFilter(3))
+    if np.count_nonzero(core)<.45*np.count_nonzero(m): core=m
+    p=np.asarray(im)[np.asarray(core)>0].astype(np.float32)/255
+    if not len(p): raise ValueError('Empty colour mask')
+    high=p.max(axis=1)
+    low=p.min(axis=1)
+    delta=high-low
+    r,g,b=p.T
+    hue=np.select([r==high,g==high],[(g-b),(b-r)],default=r-g)/np.maximum(delta,1e-6)
+    hue=(hue+np.select([r==high,g==high],[0,2],default=4))%6*60
+    lum=p@np.array([.299,.587,.114],dtype=np.float32)
+    chroma=(delta>.095)&(delta>.24*high)&(high>.17)
+    bins=np.select([hue<15,hue<42,hue<72,hue<168,hue<257,hue<336],
+                   [0,4,3,2,1,5],default=0)
+    bins=np.where(chroma,bins,np.where(lum<.21,6,np.where(lum>.81,7,8)))
+    weights=np.where(chroma,1.2+.8*delta,np.where((lum<.09)|(lum>.94),.35,1.))
+    votes=np.bincount(bins,weights=weights,minlength=9)
+    key=int(votes.argmax())
+    # Reflective neutrals can span both extremes without a dominant hue.
+    if chroma.mean()<.12 and lum.std()>.19 and (lum<.31).mean()>.12 and (lum>.65).mean()>.12:
+        key=8
+    return list(COLORS)[key],float(votes[key]/votes.sum())
+
 def color(im,m):
-    pixels=np.asarray(im)[np.asarray(m)>0].astype(float)
-    palette=np.array([ImageColor.getrgb(v) for v in COLORS.values()])
-    labels=((pixels[:,None,:]-palette)**2).sum(2).argmin(1)
-    return list(COLORS)[np.bincount(labels).argmax()]
+    return estimate_color(im,m)[0]
 
 def side(m):
     return 'left' if np.nonzero(np.asarray(m))[1].mean()<m.width/2 else 'right'
@@ -15,7 +38,15 @@ def side(m):
 def erase(im,m,method):
     if method=='opencv':
         import cv2
-        restored=Image.fromarray(cv2.inpaint(np.array(im),np.array(m),3,cv2.INPAINT_TELEA))
+        # Give the solver a narrow guard band, but composite only inside the true mask.
+        pixels=np.array(im)
+        matte=np.array(m)
+        guard=cv2.dilate(matte,np.ones((3,3),np.uint8))
+        if guard.all(): guard=matte
+        telea=cv2.inpaint(pixels,guard,3,cv2.INPAINT_TELEA)
+        ns=cv2.inpaint(pixels,guard,5,cv2.INPAINT_NS)
+        blend=cv2.addWeighted(telea,.45,ns,.55,0)
+        restored=Image.fromarray(cv2.bilateralFilter(blend,5,25,3))
     else:
         from scipy.ndimage import distance_transform_edt
         ix=distance_transform_edt(np.asarray(m)>0,return_distances=False,return_indices=True)
