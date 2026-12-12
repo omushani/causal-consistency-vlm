@@ -26,6 +26,27 @@ function fillRegion(rgba,mask,w){
   if(!count)throw Error('Choose a smaller outline.');
   out.set([r/count,g/count,b/count,255],4*i);state[i]=0
  }
+ // Relax the interior across progressively smaller neighbourhoods.
+ // Known pixels are fixed throughout. Large steps stop at the mask edge.
+ const h=mask.length/w, depth=new Uint16Array(mask.length);
+ for(let p=0;p<end;p++){
+  const i=queue[p];
+  let d=65534;
+  border(i,w,mask.length,j=>{if(!mask[j]||depth[j])d=Math.min(d,depth[j])});
+  depth[i]=d+1
+ }
+ for(let step=64;step>=1;step>>=1){
+  for(let pass=0;pass<4;pass++){
+   for(let p=0;p<end;p++){
+    const i=queue[pass%2?p:end-1-p];
+    if(depth[i]<step)continue;
+    const x=i%w,y=Math.floor(i/w);
+    const a=4*(x<step?i:i-step),b=4*(x+step>=w?i:i+step);
+    const c=4*(y<step?i:i-step*w),d=4*(y+step>=h?i:i+step*w);
+    for(let k=0;k<3;k++)out[4*i+k]=(2*out[4*i+k]+out[a+k]+out[b+k]+out[c+k]+out[d+k])/6
+   }
+  }
+ }
  return out
 }
 function transformPhoto(rgba,mask,w,h,color){
@@ -95,7 +116,7 @@ async function openPhoto(file){
   height=canvasPhoto.height=Math.max(1,Math.round(image.naturalHeight*scale));
   ctxPhoto.fillStyle='white';ctxPhoto.fillRect(0,0,width,height);ctxPhoto.drawImage(image,0,0,width,height);
   sourcePhoto=ctxPhoto.getImageData(0,0,width,height);example=sample;
-  vertices=sample?[[173,111],[181,77],[203,49],[235,28],[278,17],[320,21],[362,36],[388,60],[402,87],[409,120],[394,179],[380,216],[348,247],[321,265],[316,280],[267,285],[259,276],[230,309],[199,302],[195,277],[215,235],[190,204]]:[];
+  vertices=sample?[[171,111],[175,86],[187,61],[207,42],[233,27],[256,20],[278,16],[307,16],[337,22],[364,34],[386,50],[401,73],[409,96],[410,120],[403,151],[394,179],[380,216],[348,247],[321,265],[316,280],[267,285],[259,276],[230,311],[207,308],[194,298],[193,277],[201,256],[214,235],[192,208],[181,179],[173,138]]:[];
   $('#objectName').value=sample?'cup':'';redraw();if(sample)$('#originalColour').value='red';
   $('#newColour').value=$('#originalColour').value==='blue'?'green':'blue';
   $('#editor').showModal()
