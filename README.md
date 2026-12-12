@@ -10,7 +10,11 @@ In the browser demo, use the arrow keys to change frames. Choose **Before / afte
 
 ## Process real photos in the hosted lab
 
-Select **Choose photo** (JPEG, WebP or PNG up to 16 MB), or **Try coffee photo**. Tap points around a single object, check the estimated colour, select a different colour and generate the sequence. The browser scales the longest edge to at most 900 pixels. It tints the mask, shrinks the cutout to 65% and removes it using a boundary fill. Inspect the differences and download individual frames, masks and the reference JSON. Refresh clears local changes.
+Select **Choose photo** (JPEG, WebP or PNG up to 16 MB), or **Try coffee photo**. Click **Auto-select with YOLO + SAM 2** to download the models and run local detection. The first run needs roughly 140 MB of weights plus runtime files and enough browser memory. Select a different match from **Detected object** if needed. Confirm the highlighted object and original colour before generating the sequence. For manual selection, clear the outline and tap around a single object.
+
+The hosted lab runs [YOLOv10n](https://huggingface.co/onnx-community/yolov10n) (AGPL-3.0) at a confidence threshold of 0.20. It offers up to 15 detections from 80 COCO classes. Each selected box prompts [SAM 2.1 Hiera Tiny](https://huggingface.co/cstr/sam2.1-hiera-tiny-ONNX) (Apache-2.0) in a local ONNX Runtime Web worker. Model downloads come from Hugging Face and runtime files from jsDelivr. Cached image features allow the decoder to switch targets without re-encoding the same photo. Only the selected instance is edited. Use photos containing one target of that class to avoid ambiguous presence questions. A manual outline can still be used without downloading the models.
+
+ The browser scales the longest edge to at most 900 pixels. It tints the mask, shrinks the cutout to 65% and removes it using a boundary fill. Inspect the differences and download individual frames, masks and the reference JSON. Refresh clears local changes.
 
 **Run CLIP locally** optionally fetches Transformers.js and quantized [CLIP](https://huggingface.co/Xenova/clip-vit-base-patch32) weights. It compares two presence prompts and nine colour prompts on each full image. A negative presence decision also yields an absent colour. This constrained zero-shot test differs from open-ended VQA. Review the outline, original label and visible artifacts before interpreting results. Baseline predictions from the street demo are cleared when a photo is loaded. No image upload endpoint is used by the hosted page.
 

@@ -93,6 +93,7 @@ function readMask(){
  return Uint8Array.from({length:width*height},(_,i)=>Number(rgba[i*4+3]>=128))
 }
 function redraw(estimateColour=true){
+ if(automaticMask){showSelection(automaticMask);return automaticMask}
  const mask=readMask();
  ctxPhoto.putImageData(sourcePhoto,0,0);outlinePath();
  ctxPhoto.fillStyle='#4024cc40';ctxPhoto.strokeStyle='#49ffe9';ctxPhoto.lineWidth=2;
@@ -112,6 +113,7 @@ async function openPhoto(file){
   const image=new Image();image.src=sample?coffeeURL:(url=URL.createObjectURL(file));
   await image.decode();
   const scale=Math.min(1,900/Math.max(image.naturalWidth,image.naturalHeight));
+  clearDetection();
   width=canvasPhoto.width=Math.max(1,Math.round(image.naturalWidth*scale));
   height=canvasPhoto.height=Math.max(1,Math.round(image.naturalHeight*scale));
   ctxPhoto.fillStyle='white';ctxPhoto.fillRect(0,0,width,height);ctxPhoto.drawImage(image,0,0,width,height);
@@ -127,16 +129,17 @@ $('#choose').onclick=()=>$('#localPhoto').click();
 $('#sample').onclick=()=>openPhoto(null);
 $('#localPhoto').onchange=e=>{const f=e.target.files[0];if(f)openPhoto(f);e.target.value=''};
 canvasPhoto.onclick=e=>{
+ if(automaticMask||segmentBusy)return;
  const r=canvasPhoto.getBoundingClientRect();
  vertices.push([Math.round((e.clientX-r.left)*width/r.width),Math.round((e.clientY-r.top)*height/r.height)]);redraw()
 };
-$('#clearShape').onclick=()=>{vertices=[];redraw()};
+$('#clearShape').onclick=()=>{clearDetection();vertices=[];redraw()};
 $('#undo').onclick=()=>{vertices.pop();redraw()};
 $('#changeMask').onclick=()=>$('#editor').showModal();
 function installPhoto(){
  const label=$('#objectName').value.toLowerCase().trim(),from=$('#originalColour').value,to=$('#newColour').value;
  if(!/^[a-z][a-z ]{0,29}$/.test(label))throw Error('Enter an object name using English letters.');
- if(vertices.length<3)throw Error('Tap at least three points around the object.');
+ if(!automaticMask&&vertices.length<3)throw Error('Tap at least three points around the object.');
  if(from===to)throw Error('Pick two different colours.');
  const mask=redraw(false),states=transformPhoto(sourcePhoto.data,mask,width,height,to);
  const target=document.createElement('canvas');target.width=width;target.height=height;
@@ -163,10 +166,10 @@ function installPhoto(){
  for(const k of Object.keys(results))delete results[k];
  for(const k of Object.keys(embedded))delete embedded[k];
  Object.assign(embedded,files);
- Object.assign(seq,{size:[width,height],frames,source:example?'Coffee sample':'Local photo',method:'Boundary fill',outline:vertices.map(v=>v.slice()),scale:.65});
+ Object.assign(seq,{size:[width,height],frames,source:example?'Coffee sample':'Local photo',method:'Boundary fill',outline:vertices.map(v=>v.slice()),segmentation:selectedBox?{detector:"YOLOv10n",model:"SAM 2.1 Hiera Tiny",...selectedBox}:"polygon",scale:.65});
  photoMode=true;$('#model').replaceChildren(new Option('Reference only',''));
  $('#notice').textContent='';$('#clipState').textContent='';
- $('.info').firstElementChild.textContent=seq.source+' · '+width+' × '+height+' px'+(example?' · Rachel Michetti, CC0':'');
+ $('.info').firstElementChild.textContent=seq.source+(selectedBox?' · YOLO + SAM 2.1':'')+' · '+width+' × '+height+' px'+(example?' · Rachel Michetti, CC0':'');
  $('.info').lastElementChild.textContent='Review the edits and labels. Run CLIP or import predictions for scores.';
  document.querySelectorAll('.strip button').forEach((button,i)=>{
   button.querySelector('img').src=files[i+'.png'];

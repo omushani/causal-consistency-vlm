@@ -19,3 +19,18 @@ for(const [w,h] of [[80,40],[45,114],[900,600]]){
  assert.throws(()=>transformPhoto(input,new Uint8Array(w*h),w,h,'blue'));
 }
 console.log('Photo processing and standalone script checks passed.');
+
+const worker=fs.readFileSync('static/segment-worker.js','utf8');
+const {parseBoxes,resizeMask}=vm.runInNewContext(worker+';({parseBoxes,resizeMask})',{self:{}});
+const boxes=parseBoxes(new Float32Array([0,0,640,426,0.1,42,160,106.5,480,319.5,0.91,41,0,0,80,100,0.4,0]),640,426,600,400);
+assert.equal(boxes.length,2);
+assert.equal(boxes[0].label,'cup');
+assert.deepEqual(Array.from(boxes[0].rect),[150,100,450,300]);
+const logits=new Float32Array(256*256*4).fill(-1);
+logits.fill(1,0,256*128);
+for(const [w,h] of [[60,40],[40,60]]){
+ const mask=resizeMask(logits,w,h);
+ assert.equal(mask.reduce((a,b)=>a+b,0),w*h/2);
+ assert.equal(mask[w*h-1],0)
+}
+console.log('YOLO coordinate recovery and SAM mask resampling passed.');

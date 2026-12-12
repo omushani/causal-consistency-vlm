@@ -1,5 +1,5 @@
 <section class="photoBar">
-<div><strong>Real photo lab</strong><p>Process a photo on this device or try a sample.</p></div>
+<div><strong>Real photo lab</strong><p>Detect objects with YOLO and outline them with SAM 2.1.</p></div>
 <button id="sample">Try coffee photo</button><button class="primary" id="choose">Choose photo</button>
 <input type="file" accept="image/jpeg,image/png,image/webp" hidden id="localPhoto">
 <button hidden id="resetPhoto" onclick="location.reload()">Back to demo</button>
@@ -7,8 +7,11 @@
 <p id="photoStatus" role="status"></p>
 <dialog id="editor">
 <button class="close" aria-label="Close" onclick="this.parentElement.close()">✕</button>
-<h2>Outline one object</h2>
-<p>Tap points around the edge. The outline closes automatically. Use a single object with a clear background.</p>
+<h2>Select an object</h2>
+<p>Detect objects locally or tap points around one object. The first automatic run downloads about 140 MB of models.</p>
+<div class="row"><button id="autoSegment" class="primary">Auto-select with YOLO + SAM 2</button><button id="cancelSegment" hidden>Cancel</button>
+<label id="targetLabel" hidden>Detected object<select id="targets"></select></label></div>
+<p id="segmentState" role="status"></p>
 <canvas id="outline"></canvas>
 <div class="row"><button id="undo">Undo point</button><button id="clearShape">Clear outline</button><span id="coverage"></span></div>
 <div class="photoOptions">
@@ -34,7 +37,7 @@
 .photoOptions{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:10px}
 .photoOptions label{margin:10px 0 0;min-width:0}
 #editor p{margin:6px 0}#editError,#photoStatus{color:#a83d28}
-#coverage{font-size:12px;color:#545e78}
+#targetLabel{margin:0}#targetLabel[hidden]{display:none}#segmentState{color:#5145cb;overflow-wrap:anywhere}#coverage{font-size:12px;color:#545e78}
 #clipState{color:#5145cb}
 @media(max-width:520px){.photoOptions{grid-template-columns:1fr 1fr}.photoOptions label:first-child{grid-column:span 2}.photoBar{padding:12px}#editor{padding:12px}}
 </style>

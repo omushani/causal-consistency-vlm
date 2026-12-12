@@ -28,6 +28,8 @@ def export(folder,dest):
     html=html.replace('<div class="row info">',Path('static/photo.html').read_text(encoding='utf8')+'<div class="row info">')
     js+="\nconst coffeeURL='data:image/jpeg;base64,"+Path('static/coffee.b64').read_text().strip()+"';\n"
     js+=Path('static/photo.js').read_text(encoding='utf8')
+    js+='\nconst workerSource='+json.dumps(Path('static/segment-worker.js').read_text(encoding='utf8'))+';\n'
+    js+=Path('static/segment.js').read_text(encoding='utf8')
     html=html.replace('<script src="/static/lab.js"></script>','<script>const embedded='+json.dumps({**images,**files})+';'+js+'\npaint()</script>')
     dest.write_text(html,encoding='utf8')
 
