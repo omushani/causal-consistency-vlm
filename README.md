@@ -2,7 +2,7 @@
 
 [Interactive demo](https://omushani.github.io/causal-consistency-vlm/) · [Open the COCO pilot in Colab](https://colab.research.google.com/github/omushani/causal-consistency-vlm/blob/main/Pilot.ipynb)
 
-Ushani Omprasad, Vaishnavi Matcha and Yara Bharath Kumar
+
 
 When one visual fact changes, does a model update the relevant answer and retain the other answers? This project measures behaviour across ordered images. It does not establish the internal cause of a prediction.
 
